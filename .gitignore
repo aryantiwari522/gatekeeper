@@ -1,0 +1,43 @@
+# Compiled & build outputs across all services
+*/target/
+*/build/
+*/.gradle/
+*.class
+*.jar
+*.war
+*.log
+logs/
+
+# Keep Maven/Gradle wrappers if present
+!*/.mvn/wrapper/maven-wrapper.jar
+!*/.mvn/wrapper/maven-wrapper.properties
+!*/gradle/wrapper/gradle-wrapper.jar
+!*/gradle/wrapper/gradle-wrapper.properties
+
+# Environment variables & local secrets
+.env
+.env.*
+!.env.example
+*/.env
+*/.env.*
+!*/.env.example
+*application-local.*
+*application-secret.*
+*.p12
+*.jks
+*.keystore
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS files
+Thumbs.db
+ehthumbs.db
+.DS_Store

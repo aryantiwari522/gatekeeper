@@ -1,0 +1,3 @@
+1. PLATFORM_ADMIN : own the Smart Gateway, it can give acces to TENANT_ADMIN.
+2. TENANT_ADMIN:  (B2B customers want to use gateway for organization).
+3. GATEWAY_SERVICE: will also one type of user api which connect with api management service for reading config and auth to route user request what we promise to do. 
