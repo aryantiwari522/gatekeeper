@@ -1,4 +1,4 @@
-package in.aryan.gatekeeper.management.constants;
+package in.aryan.gatekeeper.management.controller;
 
 import in.aryan.gatekeeper.management.dto.requestDto.LoginRequest;
 import in.aryan.gatekeeper.management.dto.responseDto.LoginResponse;

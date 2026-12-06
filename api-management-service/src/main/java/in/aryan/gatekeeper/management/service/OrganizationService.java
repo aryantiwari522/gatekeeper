@@ -2,12 +2,20 @@ package in.aryan.gatekeeper.management.service;
 
 import in.aryan.gatekeeper.management.constants.OrganizationStatus;
 import in.aryan.gatekeeper.management.dto.requestDto.OrganizationRequest;
+import in.aryan.gatekeeper.management.dto.requestDto.OrganizationStatusRequest;
+import in.aryan.gatekeeper.management.dto.requestDto.TenantAdminRequest;
 import in.aryan.gatekeeper.management.dto.responseDto.OrganizationResponse;
+import in.aryan.gatekeeper.management.dto.responseDto.TenantAdminResponse;
+import in.aryan.gatekeeper.management.entity.ManagementUser;
 import in.aryan.gatekeeper.management.entity.Organization;
+import in.aryan.gatekeeper.management.entity.Role;
 import in.aryan.gatekeeper.management.exception.ApiException;
+import in.aryan.gatekeeper.management.repository.ManagementUserRepository;
 import in.aryan.gatekeeper.management.repository.OrganizationRepository;
+import in.aryan.gatekeeper.management.repository.RoleRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,9 +27,15 @@ import java.util.stream.Collectors;
 public class OrganizationService {
 
     private final OrganizationRepository organizationRepository;
+    private final ManagementUserRepository managementUserRepository;
+    private final RoleRepository roleRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public OrganizationService(OrganizationRepository organizationRepository) {
+    public OrganizationService(OrganizationRepository organizationRepository, ManagementUserRepository managementUserRepository, RoleRepository roleRepository, PasswordEncoder passwordEncoder) {
         this.organizationRepository = organizationRepository;
+        this.managementUserRepository = managementUserRepository;
+        this.roleRepository = roleRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public OrganizationResponse create(@Valid OrganizationRequest request) {
@@ -53,7 +67,111 @@ public class OrganizationService {
         return OrganizationResponse.fromEntity(getOrganizationById(id));
     }
 
-    public
+    @Transactional
+    public OrganizationResponse update(Long id, @Valid OrganizationRequest request) {
+
+        long startedAt = System.nanoTime();
+        Organization organization = getOrganizationById(id);
+        checkUnique(request.getName(), request.getSlug(), id);
+
+        organization.setName(request.getName());
+        organization.setSlug(request.getSlug());
+        organization.setUpdatedAt(LocalDateTime.now());
+
+        return OrganizationResponse.fromEntity(organization);
+    }
+
+    @Transactional
+    public OrganizationResponse changeStatus(Long id, OrganizationStatusRequest request) {
+
+        long startedAt = System.nanoTime();
+        Organization organization = getOrganizationById(id);
+
+        if (organization.getStatus() == OrganizationStatus.DELETED) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot change status to Deleted");
+        }
+        organization.setStatus(request.getStatus());
+        organization.setUpdatedAt(LocalDateTime.now());
+
+        return OrganizationResponse.fromEntity(organization);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        long startedAt = System.nanoTime();
+        Organization organization = getOrganizationById(id);
+        organization.setStatus(OrganizationStatus.DELETED); //Soft delete
+        organization.setUpdatedAt(LocalDateTime.now());
+        organization.setDeletedAt(LocalDateTime.now());
+    }
+
+    // ------------------------CRUD - Talend ADMIN Creation , Read, Update, Delete------------------------
+
+    @Transactional
+    public TenantAdminResponse createTenantAdmin(Long organizationId, TenantAdminRequest request) {
+        long startedAt = System.nanoTime();
+        Organization organization = getOrganizationById(organizationId);
+
+        if(managementUserRepository.existsByOrganizationId(organizationId)) {
+            // Handle case where tenant admin already exists
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Tenant admin already exists for this organization");
+        }
+
+        if(managementUserRepository.existsByUsername(request.getUsername())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "User with this username already exists");
+        }
+
+        Role role = roleRepository.findByName("TENANT_ADMIN")
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Role not found"));
+
+        ManagementUser tenantAdmin = new ManagementUser();
+        tenantAdmin.setOrganization(organization);
+        tenantAdmin.setRole(role);
+        tenantAdmin.setUsername(request.getUsername());
+        tenantAdmin.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        tenantAdmin.setEnabled(request.isEnabled());
+        tenantAdmin.setCreatedAt(LocalDateTime.now());
+        tenantAdmin.setUpdatedAt(LocalDateTime.now());
+        managementUserRepository.save(tenantAdmin);
+        return TenantAdminResponse.fromEntity(tenantAdmin);
+    }
+
+    @Transactional(readOnly = true)
+    public TenantAdminResponse getTenantAdmin(Long organizationId) {
+        return TenantAdminResponse.fromEntity(getTenantAdminById(organizationId));
+    }
+
+    @Transactional
+    public TenantAdminResponse updateTenantAdmin(Long organizationId, TenantAdminRequest request) {
+        long startedAt = System.nanoTime();
+        ManagementUser tenantAdmin = getTenantAdminById(organizationId);
+
+        if(!tenantAdmin.getUsername().equals(request.getUsername()) && managementUserRepository.existsByUsername(request.getUsername())) {
+            throw new ApiException(HttpStatus.CONFLICT, "User with this username already exists");
+        }
+
+        tenantAdmin.setUsername(request.getUsername());
+        tenantAdmin.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        tenantAdmin.setEnabled(request.isEnabled());
+        tenantAdmin.setUpdatedAt(LocalDateTime.now());
+
+        return TenantAdminResponse.fromEntity(tenantAdmin);
+    }
+
+    @Transactional
+    public void deleteTenantAdmin(Long organizationId) {
+        long startedAt = System.nanoTime();
+        ManagementUser tenantAdmin = getTenantAdminById(organizationId);
+        managementUserRepository.delete(tenantAdmin);
+    }
+
+    // Private Helper Methods
+
+    private ManagementUser getTenantAdminById(Long organizationId) {
+        getOrganizationById(organizationId);
+        return managementUserRepository.findByOrganizationId(organizationId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Tenant administrator not found"));
+    }
 
     private Organization getOrganizationById(Long id) {
         return organizationRepository.findByIdAndStatusNot(id, OrganizationStatus.DELETED)
